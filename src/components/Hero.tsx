@@ -19,7 +19,8 @@ export function Hero({ lang, onToggleLang, say }: { lang: Lang; onToggleLang: ()
       />
       <div aria-hidden className="halftone pointer-events-none absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_at_50%_100%,#000_0%,transparent_65%)]" />
 
-      <header className="wrap flex h-(--bar) shrink-0 items-center justify-between gap-4">
+      {/* above the giant word, which can reach up over the bar on narrow screens */}
+      <header className="wrap relative z-30 flex h-(--bar) shrink-0 items-center justify-between gap-4">
         <a href="#top" className="flex items-center gap-2.5" dir="ltr" aria-label="Anes">
           <img src="/skull-logo.png" alt="" className="h-9 w-auto" />
           <span className="text-sm font-medium text-ash">{PROFILE.handle}</span>

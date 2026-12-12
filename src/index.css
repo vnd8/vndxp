@@ -269,6 +269,7 @@ html[lang='ar'] .display:not([dir='ltr']) {
 /* The name, as wide as the page allows. The character stands in front of its lower edge. */
 .word-box {
   display: flex;
+  pointer-events: none; /* decoration only: never in the way of a button */
   justify-content: center;
   max-height: calc(var(--stage) * 0.46);
   overflow: visible;
