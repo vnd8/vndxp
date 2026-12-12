@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, getToken, setToken } from '../../api';
+import { DEFAULT_SETTINGS, mergeSettings, type LangSettings, type SiteSettings } from '../../content';
 import type { Credit, Drawing, Inquiry, Work } from '../../types';
 import { platformName, resolveVideo } from '../../video';
 
-type Tab = 'works' | 'credits' | 'inquiries' | 'drawings';
+type Tab = 'works' | 'credits' | 'inquiries' | 'drawings' | 'site';
 
 export default function Admin() {
   const [signedIn, setSignedIn] = useState(!!getToken());
@@ -19,6 +20,17 @@ export default function Admin() {
     setSignedIn(false);
   }, []);
 
+  // How many requests are still unanswered, shown on the tab so they are not missed.
+  const [fresh, setFresh] = useState(0);
+  useEffect(() => {
+    if (!signedIn) return;
+    api<Inquiry[]>('inquiries')
+      .then((list) => setFresh(list.filter((q) => q.status === 'new').length))
+      .catch(() => {
+        /* the tab itself reports errors */
+      });
+  }, [signedIn]);
+
   if (!signedIn) return <Login onDone={() => setSignedIn(true)} />;
 
   const tabs: [Tab, string][] = [
@@ -26,12 +38,13 @@ export default function Admin() {
     ['credits', 'الكريدت'],
     ['inquiries', 'الطلبات'],
     ['drawings', 'الرسمات'],
+    ['site', 'نصوص الموقع والشخصية'],
   ];
 
   return (
     <div className="mx-auto min-h-screen max-w-5xl px-4 py-8 sm:px-8">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-        <nav className="flex gap-1">
+        <nav className="flex flex-wrap gap-1">
           {tabs.map(([id, label]) => (
             <button
               key={id}
@@ -40,6 +53,9 @@ export default function Admin() {
               className={`cursor-pointer px-4 py-2 ${tab === id ? 'bg-bone text-ink' : 'text-ash hover:text-bone'}`}
             >
               {label}
+              {id === 'inquiries' && fresh > 0 && (
+                <span className="ms-2 inline-block min-w-5 rounded-full bg-flame px-1.5 text-center text-xs font-semibold text-wine">{fresh}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -55,8 +71,9 @@ export default function Admin() {
       <div className="mt-8">
         {tab === 'works' && <WorksAdmin onAuthError={signOut} />}
         {tab === 'credits' && <CreditsAdmin onAuthError={signOut} />}
-        {tab === 'inquiries' && <InquiriesAdmin onAuthError={signOut} />}
+        {tab === 'inquiries' && <InquiriesAdmin onAuthError={signOut} onFresh={setFresh} />}
         {tab === 'drawings' && <DrawingsAdmin onAuthError={signOut} />}
+        {tab === 'site' && <SettingsAdmin onAuthError={signOut} />}
       </div>
     </div>
   );
@@ -103,10 +120,14 @@ function Login({ onDone }: { onDone: () => void }) {
 function useAdminList<T>(path: string, onAuthError: () => void) {
   const [items, setItems] = useState<T[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(() => {
     api<T[]>(path)
-      .then(setItems)
+      .then((list) => {
+        setItems(list);
+        setLoaded(true);
+      })
       .catch((err) => (err instanceof ApiError && err.status === 401 ? onAuthError() : setMsg(err.message)));
   }, [path, onAuthError]);
 
@@ -125,7 +146,7 @@ function useAdminList<T>(path: string, onAuthError: () => void) {
     }
   };
 
-  return { items, msg, mutate };
+  return { items, msg, mutate, loaded };
 }
 
 const Field = ({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) => (
@@ -148,6 +169,27 @@ const SubmitRow = ({ editing, onCancel, msg }: { editing: boolean; onCancel: () 
 );
 
 const rowBtn = 'cursor-pointer text-sm text-ash hover:text-bone';
+
+// Up and down arrows that move a row one place. The whole list is renumbered, so the order
+// on the site is exactly the order shown here.
+function MoveButtons({ index, count, onMove }: { index: number; count: number; onMove: (to: number) => void }) {
+  const cls = 'flex h-7 w-7 cursor-pointer items-center justify-center border border-line text-ash hover:border-bone hover:text-bone disabled:cursor-default disabled:opacity-25 disabled:hover:border-line disabled:hover:text-ash';
+  return (
+    <div className="flex shrink-0 flex-col gap-1">
+      <button type="button" className={cls} disabled={index === 0} onClick={() => onMove(index - 1)} aria-label="ارفعه فوق" title="ارفعه فوق">
+        ▲
+      </button>
+      <button type="button" className={cls} disabled={index === count - 1} onClick={() => onMove(index + 1)} aria-label="نزّله تحت" title="نزّله تحت">
+        ▼
+      </button>
+    </div>
+  );
+}
+const moved = <T extends { id: string }>(items: T[], from: number, to: number) => {
+  const ids = items.map((x) => x.id);
+  ids.splice(to, 0, ids.splice(from, 1)[0]);
+  return ids;
+};
 
 function WorksAdmin({ onAuthError }: { onAuthError: () => void }) {
   const { items, msg, mutate } = useAdminList<Work>('works', onAuthError);
@@ -190,19 +232,20 @@ function WorksAdmin({ onAuthError }: { onAuthError: () => void }) {
         <Field label="رابط صورة مصغرة (اختياري، يوتيوب يجيبها تلقائي)">
           <input className="field" dir="ltr" value={form.thumbnailUrl} onChange={set('thumbnailUrl')} />
         </Field>
-        <Field label="الترتيب (الأصغر يطلع أول، وأول فيديو عريض يطلع كبير)">
+        <Field label="الترتيب (الأصغر يطلع أول، وأول فيديو عريض يطلع كبير). أو استخدم الأسهم بالقائمة تحت">
           <input className="field" dir="ltr" inputMode="numeric" value={form.position} onChange={set('position')} />
         </Field>
         <SubmitRow editing={!!editing} onCancel={() => (setEditing(null), setForm(blank))} msg={msg} />
       </form>
 
       <ul className="mt-10 divide-y divide-line/60 border-t border-line">
-        {items.map((w) => {
+        {items.map((w, i) => {
           const v = resolveVideo(w.url, w.thumbnailUrl);
           return (
             <li key={w.id} className="flex items-center gap-4 py-3">
-              <span className="w-8 text-ash" dir="ltr">
-                {w.position}
+              <MoveButtons index={i} count={items.length} onMove={(to) => mutate('works/order', 'PUT', { ids: moved(items, i, to) }, 'تم تغيير الترتيب.')} />
+              <span className="w-6 text-ash" dir="ltr">
+                {i + 1}
               </span>
               <div className="h-12 w-20 shrink-0 bg-coal">
                 {v.thumbnailUrl && <img src={v.thumbnailUrl} alt="" className="h-full w-full object-cover" />}
@@ -310,7 +353,7 @@ function CreditsAdmin({ onAuthError }: { onAuthError: () => void }) {
         <Field label="الوصف بالعربي">
           <input className="field" value={form.roleAr} onChange={set('roleAr')} />
         </Field>
-        <Field label="الترتيب (الأصغر يطلع أول)">
+        <Field label="الترتيب (الأصغر يطلع أول). أو استخدم الأسهم بالقائمة تحت">
           <input className="field" dir="ltr" inputMode="numeric" value={form.position} onChange={set('position')} />
         </Field>
         <div className="block">
@@ -335,10 +378,11 @@ function CreditsAdmin({ onAuthError }: { onAuthError: () => void }) {
       </form>
 
       <ul className="mt-10 divide-y divide-line/60 border-t border-line">
-        {items.map((c) => (
+        {items.map((c, i) => (
           <li key={c.id} className="flex items-center gap-4 py-3">
-            <span className="w-8 text-ash" dir="ltr">
-              {c.position}
+            <MoveButtons index={i} count={items.length} onMove={(to) => mutate('credits/order', 'PUT', { ids: moved(items, i, to) }, 'تم تغيير الترتيب.')} />
+            <span className="w-6 text-ash" dir="ltr">
+              {i + 1}
             </span>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-coal">
               {c.logoUrl && <img src={c.logoUrl} alt="" className="h-full w-full object-contain" />}
@@ -372,9 +416,12 @@ function CreditsAdmin({ onAuthError }: { onAuthError: () => void }) {
 
 const STATUS: Record<Inquiry['status'], string> = { new: 'جديد', replied: 'تم الرد', archived: 'مؤرشف' };
 
-function InquiriesAdmin({ onAuthError }: { onAuthError: () => void }) {
-  const { items, msg, mutate } = useAdminList<Inquiry>('inquiries', onAuthError);
+function InquiriesAdmin({ onAuthError, onFresh }: { onAuthError: () => void; onFresh: (n: number) => void }) {
+  const { items, msg, mutate, loaded } = useAdminList<Inquiry>('inquiries', onAuthError);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (loaded) onFresh(items.filter((q) => q.status === 'new').length);
+  }, [items, loaded, onFresh]);
 
   if (items.length === 0) return <p className="text-ash">ما فيه طلبات للحين.</p>;
 
@@ -454,5 +501,170 @@ function DrawingsAdmin({ onAuthError }: { onAuthError: () => void }) {
         ))}
       </ul>
     </>
+  );
+}
+
+// ---------- the site's own text, numbers, links and the 3D character ----------
+
+const LANGS: ['ar' | 'en', string][] = [
+  ['ar', 'العربي'],
+  ['en', 'الإنجليزي'],
+];
+
+function SettingsAdmin({ onAuthError }: { onAuthError: () => void }) {
+  const [form, setForm] = useState<SiteSettings | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api('settings')
+      .then((raw) => setForm(mergeSettings(raw)))
+      .catch((err) => (err instanceof ApiError && err.status === 401 ? onAuthError() : setMsg(err.message)));
+  }, [onAuthError]);
+
+  if (!form) return <p className="text-ash">{msg || '…'}</p>;
+
+  const setLang = (l: 'ar' | 'en', patch: Partial<LangSettings>) => setForm({ ...form, [l]: { ...form[l], ...patch } });
+  const setProfile = (k: keyof SiteSettings['profile']) => (e: ChangeEvent<HTMLInputElement>) =>
+    setForm({ ...form, profile: { ...form.profile, [k]: e.target.value } });
+  // Always three boxes for the headline and the numbers, even when fewer are saved.
+  const three = <T,>(list: T[], blank: T) => [0, 1, 2].map((i) => list[i] ?? blank);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg('');
+    try {
+      await api('settings', 'PUT', form);
+      setForm(mergeSettings(await api('settings')));
+      setMsg('تم الحفظ. افتح الموقع وحدّث الصفحة وتشوف التغيير.');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onAuthError();
+      else setMsg((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const box = 'border border-line p-5';
+  const h = 'mb-4 text-lg font-semibold';
+
+  return (
+    <form onSubmit={save} className="grid gap-6">
+      <section className={box}>
+        <h2 className={h}>الشخصية الثلاثية الأبعاد</h2>
+        <label className="flex cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-[#fbc344]"
+            checked={form.character3d}
+            onChange={(e) => setForm({ ...form, character3d: e.target.checked })}
+          />
+          <span>شغّل الشخصية بالموقع (توقف قدام الكلمة الضخمة، تمشي على شريط التايم لاين، وتطلع فوق نموذج الطلب)</span>
+        </label>
+        <p className="mt-2 text-sm text-ash">لو طفيتها يرجع الموقع لشعار الجمجمة العادي.</p>
+      </section>
+
+      {LANGS.map(([l, name]) => (
+        <section key={l} className={box} dir={l === 'ar' ? 'rtl' : 'ltr'}>
+          <h2 className={h} dir="rtl">
+            نصوص الواجهة: {name}
+          </h2>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="الكلمة الضخمة ورا الشخصية (اسمك مثلاً)" wide>
+              <input className="field" value={form[l].word} onChange={(e) => setLang(l, { word: e.target.value })} maxLength={16} dir="auto" />
+            </Field>
+            <Field label="السطر الصغير فوق العنوان" wide>
+              <input className="field" value={form[l].who} onChange={(e) => setLang(l, { who: e.target.value })} maxLength={120} />
+            </Field>
+            {three(form[l].headline, '').map((line, i) => (
+              <Field key={i} label={`العنوان الكبير، سطر ${i + 1}`} wide={i === 2}>
+                <input
+                  className="field"
+                  value={line}
+                  maxLength={80}
+                  onChange={(e) => {
+                    const headline = three(form[l].headline, '');
+                    headline[i] = e.target.value;
+                    setLang(l, { headline });
+                  }}
+                />
+              </Field>
+            ))}
+            {three(form[l].stats, { n: '', l: '' }).map((st, i) => (
+              <div key={i} className="grid grid-cols-[6rem_1fr] gap-3 sm:col-span-2">
+                <Field label={`رقم ${i + 1}`}>
+                  <input
+                    className="field"
+                    dir="ltr"
+                    value={st.n}
+                    maxLength={12}
+                    onChange={(e) => {
+                      const stats = three(form[l].stats, { n: '', l: '' }).map((x) => ({ ...x }));
+                      stats[i].n = e.target.value;
+                      setLang(l, { stats });
+                    }}
+                  />
+                </Field>
+                <Field label="وصفه">
+                  <input
+                    className="field"
+                    value={st.l}
+                    maxLength={40}
+                    onChange={(e) => {
+                      const stats = three(form[l].stats, { n: '', l: '' }).map((x) => ({ ...x }));
+                      stats[i].l = e.target.value;
+                      setLang(l, { stats });
+                    }}
+                  />
+                </Field>
+              </div>
+            ))}
+            <Field label="كلام الشخصية (كل سطر جملة، تقولها لما الزائر يضغط عليها)" wide>
+              <textarea
+                className="field min-h-36"
+                value={form[l].bubbles.join('\n')}
+                onChange={(e) => setLang(l, { bubbles: e.target.value.split('\n').slice(0, 8) })}
+              />
+            </Field>
+          </div>
+        </section>
+      ))}
+
+      <section className={box}>
+        <h2 className={h}>وسائل التواصل</h2>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="رقم الواتساب (مع مفتاح الدولة)">
+            <input className="field" dir="ltr" value={form.profile.whatsapp} onChange={setProfile('whatsapp')} />
+          </Field>
+          <Field label="الإيميل">
+            <input className="field" dir="ltr" value={form.profile.email} onChange={setProfile('email')} />
+          </Field>
+          <Field label="رابط يوتيوب">
+            <input className="field" dir="ltr" value={form.profile.youtubeUrl} onChange={setProfile('youtubeUrl')} />
+          </Field>
+          <Field label="رابط إكس (تويتر)">
+            <input className="field" dir="ltr" value={form.profile.twitterUrl} onChange={setProfile('twitterUrl')} />
+          </Field>
+          <Field label="رابط انستقرام">
+            <input className="field" dir="ltr" value={form.profile.instagramUrl} onChange={setProfile('instagramUrl')} />
+          </Field>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-4">
+        <button disabled={busy} className="cursor-pointer bg-bone px-5 py-2.5 font-semibold text-ink hover:bg-flame disabled:opacity-50">
+          {busy ? '…' : 'حفظ'}
+        </button>
+        <button
+          type="button"
+          className={rowBtn}
+          onClick={() => confirm('ترجع كل النصوص للأصلية؟ (ما تنحفظ إلا لما تضغط حفظ)') && setForm(structuredClone(DEFAULT_SETTINGS))}
+        >
+          رجّع النصوص الأصلية
+        </button>
+        {msg && <span className="text-sm text-ash">{msg}</span>}
+      </div>
+    </form>
   );
 }

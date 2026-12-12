@@ -184,6 +184,56 @@ async function notify(env: Env, origin: string, title: string, fields: [string, 
   }
 }
 
+// --- site settings: the hero text, numbers, contact links and the character's lines, edited in /admin ---
+
+// Created on first use, like the drawings table, so the site works before the migration is applied.
+let settingsReady = false;
+async function ensureSettings(env: Env) {
+  if (settingsReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
+  settingsReady = true;
+}
+
+const strList = (v: unknown, count: number, max: number) =>
+  Array.isArray(v) ? v.slice(0, count).map((x) => str(x, max)).filter(Boolean) : [];
+
+function readLangSettings(v: any) {
+  const o = v && typeof v === 'object' ? v : {};
+  return {
+    word: str(o.word, 16),
+    who: str(o.who, 120),
+    headline: strList(o.headline, 3, 80),
+    stats: Array.isArray(o.stats)
+      ? o.stats
+          .slice(0, 3)
+          .map((x: any) => ({ n: str(x?.n, 12), l: str(x?.l, 40) }))
+          .filter((x: { n: string }) => x.n)
+      : [],
+    bubbles: strList(o.bubbles, 8, 90),
+  };
+}
+
+// Only known fields are kept, each cut to a sane length. Empty fields fall back to the built-in text in the page.
+function readSettings(body: any) {
+  const p = body?.profile && typeof body.profile === 'object' ? body.profile : {};
+  const link = (v: unknown) => {
+    const u = str(v, 300);
+    return /^https:\/\//.test(u) ? u : '';
+  };
+  return {
+    character3d: body?.character3d !== false,
+    en: readLangSettings(body?.en),
+    ar: readLangSettings(body?.ar),
+    profile: {
+      email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str(p.email, 120)) ? str(p.email, 120) : '',
+      whatsapp: /^\+?[\d ]{6,24}$/.test(str(p.whatsapp, 30)) ? str(p.whatsapp, 30) : '',
+      youtubeUrl: link(p.youtubeUrl),
+      twitterUrl: link(p.twitterUrl),
+      instagramUrl: link(p.instagramUrl),
+    },
+  };
+}
+
 function readWork(body: any) {
   const url = str(body.url, 500);
   const titleEn = str(body.titleEn, 200);
@@ -237,6 +287,17 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       status: 302,
       headers: { location: data.thumbnail_url, 'cache-control': 'public, max-age=21600' },
     });
+  }
+  if (resource === 'settings' && method === 'GET') {
+    await ensureSettings(env);
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'site'").first<{ value: string }>();
+    let value: unknown = {};
+    try {
+      value = row ? JSON.parse(row.value) : {};
+    } catch {
+      /* a damaged record reads as "nothing saved" */
+    }
+    return json(value);
   }
   if (resource === 'credits' && method === 'GET') {
     const { results } = await env.DB.prepare(`SELECT ${CREDIT_COLUMNS} FROM credits ORDER BY position, created_at`).all();
@@ -321,7 +382,25 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   // admin
   if (!(await isAdmin(req, env))) return fail('Sign in again.', 401);
 
+  if (resource === 'settings' && method === 'PUT') {
+    await ensureSettings(env);
+    const value = JSON.stringify(readSettings(body));
+    await env.DB.prepare(
+      "INSERT INTO settings (key, value, updated_at) VALUES ('site', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+    )
+      .bind(value, Date.now())
+      .run();
+    return json({ ok: true });
+  }
+
   if (resource === 'works') {
+    // New order for the clips: the ids as they should appear, first to last.
+    if (id === 'order' && method === 'PUT') {
+      const ids: string[] = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string').slice(0, 500) : [];
+      if (!ids.length) return fail('No order given.');
+      await env.DB.batch(ids.map((wid, i) => env.DB.prepare('UPDATE works SET position = ? WHERE id = ?').bind(i, wid)));
+      return json({ ok: true });
+    }
     if (method === 'POST' || method === 'PUT') {
       const w = readWork(body);
       if (!w) return fail('A link starting with http and an English title are required.');
@@ -345,6 +424,12 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   }
 
   if (resource === 'credits') {
+    if (id === 'order' && method === 'PUT') {
+      const ids: string[] = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string').slice(0, 500) : [];
+      if (!ids.length) return fail('No order given.');
+      await env.DB.batch(ids.map((cid, i) => env.DB.prepare('UPDATE credits SET position = ? WHERE id = ?').bind(i, cid)));
+      return json({ ok: true });
+    }
     if (method === 'POST' || method === 'PUT') {
       const c = readCredit(body);
       if (!c) return fail('Name is required.');

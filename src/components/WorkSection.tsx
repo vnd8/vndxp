@@ -1,119 +1,127 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../content';
-import { Cover, PlayIcon } from '../fx';
+import { Cover, PlayIcon, SectionHead } from '../fx';
 import type { Lang, Work } from '../types';
 import { platformName, resolveVideo } from '../video';
 
 const title = (w: Work, lang: Lang) => (lang === 'ar' && w.titleAr) || w.titleEn;
 
-const TILT = ['-rotate-1', 'rotate-[0.8deg]', 'rotate-[-0.6deg]', 'rotate-1'];
-
-const frame =
-  'relative overflow-hidden bg-coal border-2 border-line transition duration-200 group-hover:-translate-y-1 group-hover:rotate-0 group-hover:border-blood group-hover:shadow-[6px_6px_0_var(--color-blood)] group-focus-visible:border-blood';
-
-const PlayBadge = ({ big }: { big?: boolean }) => (
-  <span
-    className={`absolute end-3 bottom-3 flex items-center justify-center rounded-full border-[3px] border-blood bg-flame text-wine transition-transform duration-200 group-hover:scale-110 ${
-      big ? 'h-14 w-14' : 'h-11 w-11'
-    }`}
-  >
-    <PlayIcon size={big ? 18 : 14} />
-  </span>
-);
+const frame = 'lift relative overflow-hidden border-2 border-line bg-coal';
 
 export function WorkSection({ lang, works, onPlay }: { lang: Lang; works: Work[] | null; onPlay: (w: Work) => void }) {
   const s = t(lang);
   const [category, setCategory] = useState('all');
 
-  const categories = Array.from(new Set((works || []).map((w) => w.category)));
-  const shown = (works || []).filter((w) => category === 'all' || w.category === category);
+  const all = works || [];
+  const categories = Array.from(new Set(all.map((w) => w.category)));
+  // A category that has just lost its last clip must not leave the grid empty.
+  const active = category === 'all' || categories.includes(category) ? category : 'all';
+  const shown = all.filter((w) => active === 'all' || w.category === active);
   const wide = shown.filter((w) => !resolveVideo(w.url).vertical);
   const reels = shown.filter((w) => resolveVideo(w.url).vertical);
+  // The first wide clip is the feature: the owner puts the best one first in the admin.
+  const [lead, ...rest] = wide;
 
   return (
-    <section id="work" className="mx-auto max-w-7xl px-5 pt-24 pb-28 sm:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
-        <div>
-          <h2 className="display sticker-type text-[clamp(3.2rem,9vw,7rem)]">{s.workTitle}</h2>
-          <p className="mt-4 max-w-[46ch] text-ash">{s.workLede}</p>
-        </div>
-        {categories.length > 1 && (
-          <div className="flex flex-wrap gap-2 text-sm" role="group">
-            {['all', ...categories].map((c) => (
-              <button
-                key={c}
-                onClick={() => setCategory(c)}
-                aria-pressed={category === c}
-                className={`cursor-pointer rounded-full border-2 px-4 py-1.5 font-medium transition-colors ${
-                  category === c ? 'border-blood bg-flame text-wine' : 'border-line text-ash hover:border-bone hover:text-bone'
-                }`}
-              >
-                {c === 'all' ? s.all : c}
-              </button>
+    <section id="work" className="sec">
+      <div className="wrap">
+        <SectionHead title={s.workTitle} lede={s.workLede}>
+          {categories.length > 1 && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label={s.workTitle}>
+              {['all', ...categories].map((c) => (
+                <button key={c} onClick={() => setCategory(c)} aria-pressed={active === c} className="chip">
+                  {c === 'all' ? s.all : c}
+                  <i className="tc">{c === 'all' ? all.length : all.filter((w) => w.category === c).length}</i>
+                </button>
+              ))}
+            </div>
+          )}
+        </SectionHead>
+
+        {works && shown.length === 0 && <p className="text-ash">{s.noWork}</p>}
+
+        {!works && (
+          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              <li key={i} className="aspect-video animate-pulse rounded-2xl bg-coal motion-reduce:animate-none" />
             ))}
+          </ul>
+        )}
+
+        {lead && (
+          <button
+            onClick={() => onPlay(lead)}
+            className="group grid w-full cursor-pointer items-center gap-x-10 gap-y-5 text-start lg:grid-cols-[1.7fr_1fr]"
+            aria-label={`${s.play}: ${title(lead, lang)}`}
+          >
+            <div className={`${frame} aspect-video rounded-3xl`}>
+              <Cover work={lead} sharp className="transition-transform duration-500 group-hover:scale-[1.03]" />
+            </div>
+            <div className="min-w-0">
+              <span className="tag">{lead.category}</span>
+              <h3 className="display mt-4 line-clamp-4 text-[clamp(1.8rem,3vw,2.6rem)] text-bone" dir="auto">
+                {title(lead, lang)}
+              </h3>
+              <p className="mt-2 text-ash">{platformName[resolveVideo(lead.url).platform]}</p>
+              <span className="btn btn-flame mt-6 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:shadow-[6px_6px_0_var(--color-blood)]">
+                <PlayIcon size={15} />
+                {s.watch}
+              </span>
+            </div>
+          </button>
+        )}
+
+        {rest.length > 0 && (
+          <ul className="mt-12 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {rest.map((w) => (
+              <li key={w.id}>
+                <button onClick={() => onPlay(w)} className="group block w-full cursor-pointer text-start" aria-label={`${s.play}: ${title(w, lang)}`}>
+                  <div className={`${frame} aspect-video rounded-2xl`}>
+                    <Cover work={w} className="transition-transform duration-500 group-hover:scale-105" />
+                    <span className="play absolute end-3 bottom-3 h-11 w-11">
+                      <PlayIcon size={14} />
+                    </span>
+                  </div>
+                  <div className="mt-3.5 flex items-start justify-between gap-3">
+                    <h3 className="line-clamp-2 min-w-0 text-[1.0625rem] leading-snug font-medium" dir="auto">
+                      {title(w, lang)}
+                    </h3>
+                    <span className="tag mt-0.5 shrink-0">{w.category}</span>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {reels.length > 0 && (
+          <div className={wide.length > 0 ? 'mt-20' : ''}>
+            <h3 className="display text-[clamp(1.9rem,3.4vw,2.75rem)] text-bone">{s.reelsTitle}</h3>
+            <ul className="-mx-5 mt-6 flex snap-x gap-4 overflow-x-auto px-5 pt-1 pb-4 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] sm:gap-x-6 sm:gap-y-8 sm:overflow-visible sm:px-0 sm:pb-0">
+              {reels.map((w) => {
+                const v = resolveVideo(w.url, w.thumbnailUrl);
+                return (
+                  <li key={w.id} className="w-[200px] shrink-0 snap-start sm:w-auto">
+                    <button onClick={() => onPlay(w)} className="group block w-full cursor-pointer text-start" aria-label={`${s.play}: ${title(w, lang)}`}>
+                      <div className={`${frame} aspect-[9/16] rounded-2xl`}>
+                        <Cover work={w} className="transition-transform duration-500 group-hover:scale-105" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-ink/90 via-transparent to-transparent" />
+                        <span className="tag absolute start-3 top-3 border-transparent bg-ink/85 text-bone">{platformName[v.platform]}</span>
+                        <p className="absolute inset-x-3 bottom-3.5 line-clamp-2 pe-12 text-sm font-medium" dir="auto">
+                          {title(w, lang)}
+                        </p>
+                        <span className="play absolute end-3 bottom-3 h-10 w-10">
+                          <PlayIcon size={13} />
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
       </div>
-
-      {works && shown.length === 0 && <p className="mt-12 text-ash">{s.noWork}</p>}
-
-      {!works && (
-        <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <li key={i} className="aspect-video animate-pulse rounded-2xl bg-coal motion-reduce:animate-none" />
-          ))}
-        </ul>
-      )}
-
-      {wide.length > 0 && (
-        <ul className="mt-12 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {wide.map((w, i) => {
-            const v = resolveVideo(w.url, w.thumbnailUrl);
-            const featured = i === 0;
-            return (
-              <li key={w.id} className={featured ? 'sm:col-span-2 lg:row-span-2' : ''}>
-                <button onClick={() => onPlay(w)} className="group block w-full cursor-pointer text-start" aria-label={`${s.play}: ${title(w, lang)}`}>
-                  <div className={`${frame} aspect-video rounded-2xl ${featured ? '' : TILT[i % 4]}`}>
-                    <Cover work={w} sharp={featured} className="transition-transform duration-500 group-hover:scale-105" />
-                    <span className="absolute start-3 top-3 rounded-full bg-ink/85 px-3 py-1 text-xs font-medium text-bone">{w.category}</span>
-                    <PlayBadge big={featured} />
-                  </div>
-                  <h3 className={`mt-4 leading-snug font-medium ${featured ? 'text-xl sm:text-2xl' : 'text-lg'}`} dir="auto">
-                    {title(w, lang)}
-                  </h3>
-                  <p className="mt-1 text-sm text-ash">{platformName[v.platform]}</p>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {reels.length > 0 && (
-        <div className="mt-20">
-          <h3 className="display text-4xl text-flame sm:text-5xl">{s.reelsTitle}</h3>
-          <ul className="-mx-5 mt-6 flex snap-x gap-5 overflow-x-auto px-5 pt-2 pb-4 sm:mx-0 sm:px-1">
-            {reels.map((w, i) => {
-              const v = resolveVideo(w.url, w.thumbnailUrl);
-              return (
-                <li key={w.id} className="w-[220px] shrink-0 snap-start sm:w-[250px]">
-                  <button onClick={() => onPlay(w)} className="group block w-full cursor-pointer text-start" aria-label={`${s.play}: ${title(w, lang)}`}>
-                    <div className={`${frame} aspect-[9/16] rounded-3xl ${TILT[i % 4]}`}>
-                      <Cover work={w} className="transition-transform duration-500 group-hover:scale-105" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-ink/90 via-transparent to-transparent" />
-                      <span className="absolute start-3 top-3 rounded-full bg-ink/85 px-3 py-1 text-xs font-medium text-bone">{platformName[v.platform]}</span>
-                      <p className="absolute inset-x-3 bottom-4 line-clamp-2 pe-14 text-sm font-medium" dir="auto">
-                        {title(w, lang)}
-                      </p>
-                      <PlayBadge />
-                    </div>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }
@@ -142,7 +150,7 @@ export function Player({ work, lang, onClose }: { work: Work; lang: Lang; onClos
           <a href={work.url} target="_blank" rel="noopener noreferrer" className="text-ash hover:text-bone">
             {s.open} {platformName[v.platform]}
           </a>
-          <button onClick={() => ref.current?.close()} className="btn btn-flame !px-4 !py-1.5" style={{ boxShadow: '3px 3px 0 var(--color-blood)' }}>
+          <button onClick={() => ref.current?.close()} className="btn btn-flame px-4 py-1.5 shadow-[3px_3px_0_var(--color-blood)]">
             {s.close}
           </button>
         </div>

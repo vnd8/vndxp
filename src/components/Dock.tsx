@@ -81,6 +81,11 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
   // Scrubbing: grab the playhead (or drag anywhere along the track) and the page follows,
   // the way dragging the playhead in an editor moves through the sequence.
   const [scrubbing, setScrubbing] = useState(false);
+  // The 3D character rides the playhead; this tells him he is being carried.
+  useEffect(() => {
+    if (scrubbing) document.documentElement.dataset.scrub = '1';
+    else delete document.documentElement.dataset.scrub;
+  }, [scrubbing]);
   useEffect(() => {
     const tr = track.current;
     if (!tr) return;
@@ -184,7 +189,7 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
           <span className="absolute inset-y-0 -left-px w-0.5 bg-bone" />
           <img src="/skull-logo.png" alt="" data-playhead
             draggable={false}
-            className={`pointer-events-auto absolute -top-7 left-0 w-10 max-w-none -translate-x-1/2 drop-shadow-[0_3px_0_rgba(0,0,0,0.45)] transition-transform ${
+            className={`playhead-skull pointer-events-auto absolute -top-7 left-0 w-10 max-w-none -translate-x-1/2 drop-shadow-[0_3px_0_rgba(0,0,0,0.45)] transition-transform ${
               scrubbing ? 'scale-125 cursor-grabbing' : 'cursor-grab hover:scale-110'
             }`}
           />
@@ -195,6 +200,7 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
         href={PROFILE.whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
+        data-cheer
         className="btn btn-flame my-auto shrink-0 !px-3 !py-2 text-sm sm:!px-5"
         style={{ boxShadow: '3px 3px 0 var(--color-blood)' }}
       >

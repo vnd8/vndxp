@@ -23,10 +23,14 @@ const strings = {
   en: {
     nav: { intro: 'Intro', credits: 'Clients', work: 'Work', process: 'Process', contact: 'Contact', paint: 'Paint' },
     talk: "Let's talk",
+    word: 'ANES',
     who: 'Anes, video editor and motion designer',
     headline: ['I turn raw footage', 'into videos people', 'watch to the end.'],
     book: 'Book an edit',
     seeWork: 'See the work',
+    charHint: 'Click him, or drag to spin him',
+    bookBubble: 'Tell me about your video.',
+    bubbles: ["Hey! I'm Anes.", 'Press any clip. I cut it.', 'Drag me. I spin!', 'Need an edit? Hit the gold button.', 'This flame never goes out.'],
     stats: [
       { n: '5+', l: 'years editing' },
       { n: '50M+', l: 'views on my cuts' },
@@ -34,16 +38,17 @@ const strings = {
     ],
     workTitle: 'The work',
     workLede: 'Vlogs, gaming, stories and documentaries. Press any clip to watch it.',
+    watch: 'Watch it',
     reelsTitle: 'Shorts and Reels',
     all: 'All',
     play: 'Play',
     close: 'Close',
     open: 'Open on',
     noWork: 'No clips yet.',
-    creditsTitle: 'Worked with:',
-    creditsLede: 'Their channels run on my cuts. Open one and watch.',
+    creditsTitle: 'Worked with',
     openChannel: 'Open the channel',
     endCard: 'Thanks for watching.',
+    endLede: 'The next cut could be yours.',
     processTitle: 'From raw to final',
     processLede: 'Every video goes down the same four tracks.',
     toolsTitle: 'What I cut on',
@@ -91,10 +96,14 @@ const strings = {
   ar: {
     nav: { intro: 'البداية', credits: 'العملاء', work: 'الأعمال', process: 'طريقتي', contact: 'تواصل', paint: 'ارسم' },
     talk: 'كلمني',
+    word: 'أنـــس',
     who: 'أنس، مونتير وموشن ديزاينر',
     headline: ['أحوّل اللقطات الخام', 'لفيديو ينشاف', 'لآخره.'],
     book: 'اطلب مونتاج',
     seeWork: 'شوف الأعمال',
+    charHint: 'اضغط عليه، أو اسحبه يلف',
+    bookBubble: 'اكتب لي عن فيديوك.',
+    bubbles: ['هلا! أنا أنس.', 'اضغط أي مقطع، كله من مونتاجي.', 'اسحبني وأنا ألف!', 'تبي مونتاج؟ اضغط الزر الذهبي.', 'النار ذي ما تطفي.'],
     stats: [
       { n: '+5', l: 'سنوات مونتاج' },
       { n: '+50M', l: 'مشاهدة على شغلي' },
@@ -102,16 +111,17 @@ const strings = {
     ],
     workTitle: 'الأعمال',
     workLede: 'فلوقات، قيمنق، قصص ووثائقيات. اضغط أي مقطع وشوفه.',
+    watch: 'شوفه',
     reelsTitle: 'شورتس وريلز',
     all: 'الكل',
     play: 'تشغيل',
     close: 'إغلاق',
     open: 'افتح على',
     noWork: 'ما فيه مقاطع للحين.',
-    creditsTitle: 'اشتغلت مع:',
-    creditsLede: 'قنواتهم ماشية على مونتاجي. افتح أي قناة وشوف.',
+    creditsTitle: 'اشتغلت مع',
     openChannel: 'افتح القناة',
     endCard: 'شكراً على المشاهدة.',
+    endLede: 'المونتاج الجاي ممكن يكون لك.',
     processTitle: 'من الخام للنهائي',
     processLede: 'كل فيديو يمشي على نفس الأربع تراكات.',
     toolsTitle: 'البرامج اللي أشتغل عليها',
@@ -167,3 +177,116 @@ export const TOOLS = [
 
 export type Strings = (typeof strings)['en'];
 export const t = (lang: Lang): Strings => strings[lang];
+
+// ---------- text the owner can change from /admin ----------
+
+export interface LangSettings {
+  word: string;
+  who: string;
+  headline: string[];
+  stats: { n: string; l: string }[];
+  bubbles: string[];
+}
+export interface SiteSettings {
+  character3d: boolean;
+  en: LangSettings;
+  ar: LangSettings;
+  profile: { email: string; whatsapp: string; youtubeUrl: string; twitterUrl: string; instagramUrl: string };
+}
+
+const pick = (l: Lang): LangSettings => ({
+  word: strings[l].word,
+  who: strings[l].who,
+  headline: [...strings[l].headline],
+  stats: strings[l].stats.map((x) => ({ ...x })),
+  bubbles: [...strings[l].bubbles],
+});
+
+// What the site says when nothing has been changed in the admin.
+export const DEFAULT_SETTINGS: SiteSettings = {
+  character3d: true,
+  en: pick('en'),
+  ar: pick('ar'),
+  profile: {
+    email: PROFILE.email,
+    whatsapp: PROFILE.whatsapp,
+    youtubeUrl: PROFILE.youtubeUrl,
+    twitterUrl: PROFILE.twitterUrl,
+    instagramUrl: PROFILE.instagramUrl,
+  },
+};
+
+const lines = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').slice(0, max) : []);
+
+// Fills every gap in what the server returned with the default, so a half-saved or empty
+// record can never blank the page.
+export function mergeSettings(raw: unknown): SiteSettings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const lang = (l: Lang): LangSettings => {
+    const d = DEFAULT_SETTINGS[l];
+    const v = (r[l] && typeof r[l] === 'object' ? r[l] : {}) as Record<string, any>;
+    const headline = lines(v.headline, 3);
+    const bubbles = lines(v.bubbles, 8);
+    const stats = Array.isArray(v.stats)
+      ? v.stats
+          .filter((x: any) => x && typeof x.n === 'string' && x.n.trim() !== '')
+          .slice(0, 3)
+          .map((x: any) => ({ n: String(x.n), l: typeof x.l === 'string' ? x.l : '' }))
+      : [];
+    return {
+      word: typeof v.word === 'string' && v.word.trim() ? v.word.trim() : d.word,
+      who: typeof v.who === 'string' && v.who.trim() ? v.who : d.who,
+      headline: headline.length ? headline : d.headline,
+      stats: stats.length ? stats : d.stats,
+      bubbles: bubbles.length ? bubbles : d.bubbles,
+    };
+  };
+  const p = (r.profile && typeof r.profile === 'object' ? r.profile : {}) as Record<string, any>;
+  const dp = DEFAULT_SETTINGS.profile;
+  const text = (k: keyof typeof dp) => (typeof p[k] === 'string' && p[k].trim() ? (p[k] as string).trim() : dp[k]);
+  const link = (k: keyof typeof dp) => (typeof p[k] === 'string' && /^https:\/\//.test(p[k]) ? (p[k] as string) : dp[k]);
+  return {
+    character3d: r.character3d !== false,
+    en: lang('en'),
+    ar: lang('ar'),
+    profile: { email: text('email'), whatsapp: text('whatsapp'), youtubeUrl: link('youtubeUrl'), twitterUrl: link('twitterUrl'), instagramUrl: link('instagramUrl') },
+  };
+}
+
+// Puts the settings into the strings the components read. The caller re-renders afterwards.
+export function applySettings(s: SiteSettings) {
+  for (const l of ['en', 'ar'] as const) {
+    const st = strings[l] as { word: string; who: string; headline: string[]; stats: { n: string; l: string }[]; bubbles: string[] };
+    st.word = s[l].word;
+    st.who = s[l].who;
+    st.headline = s[l].headline;
+    st.stats = s[l].stats;
+    st.bubbles = s[l].bubbles;
+  }
+  const digits = s.profile.whatsapp.replace(/\D/g, '');
+  Object.assign(PROFILE, {
+    email: s.profile.email,
+    whatsapp: s.profile.whatsapp,
+    whatsappUrl: digits ? `https://wa.me/${digits}` : PROFILE.whatsappUrl,
+    youtubeUrl: s.profile.youtubeUrl,
+    twitterUrl: s.profile.twitterUrl,
+    instagramUrl: s.profile.instagramUrl,
+  });
+}
+
+const CACHE_KEY = 'site-settings-v1';
+export function cachedSettings(): SiteSettings | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? mergeSettings(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+export function cacheSettings(s: SiteSettings) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable */
+  }
+}

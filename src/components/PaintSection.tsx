@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { api, ApiError } from '../api';
 import { t } from '../content';
+import { SectionHead } from '../fx';
 import type { Lang } from '../types';
 
 // A small paint program in the spirit of the one that shipped with Windows XP.
@@ -262,15 +263,14 @@ export function PaintSection({ lang }: { lang: Lang }) {
             : error || s.paintHint;
 
   return (
-    <section id="paint" className="border-t-2 border-line bg-coal py-24">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <h2 className="display sticker-type text-[clamp(2.8rem,7vw,5.5rem)]">{s.paintTitle}</h2>
-        <p className="mt-4 max-w-[46ch] text-lg text-ash">{s.paintLede}</p>
+    <section id="paint" className="sec">
+      <div className="wrap">
+        <SectionHead title={s.paintTitle} lede={s.paintLede} />
 
         {/* the window: always left to right, like the program it borrows from */}
         <div
           dir="ltr"
-          className="mx-auto mt-12 max-w-[820px] overflow-hidden rounded-t-lg border-[3px] border-[#0831d9] bg-[#ece9d8] font-[Tahoma,Verdana,sans-serif] font-normal text-black shadow-[10px_10px_0_var(--color-blood)]"
+          className="mx-auto max-w-[820px] overflow-hidden rounded-t-lg border-[3px] border-[#0831d9] bg-[#ece9d8] font-[Tahoma,Verdana,sans-serif] font-normal text-black shadow-[10px_10px_0_var(--color-blood)]"
         >
           <div className="flex items-center gap-2 bg-gradient-to-b from-[#0a5fe8] via-[#0c59d3] to-[#0a45b5] px-2 py-1.5">
             <img src="/skull-logo.png" alt="" className="h-5 w-auto" />
