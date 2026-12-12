@@ -11,7 +11,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { loadCharacter } from './rig';
 import { clamp, G, lerp, makePuppet, ss, type Drive, type Gesture } from './puppet';
-import { ACT_LEN, actPose, FIRST_ROUND, makeCups, type ActKind, type ActOut } from './acts';
+import { ACT_LEN, ACT_SAY, actPose, FIRST_ROUND, makeCups, type ActKind, type ActOut } from './acts';
 
 const CHAR_H = 1.56; // model units from the soles to the tip of the flame
 const HEAD_AT = 0.72; // where the face is, as a share of that height
@@ -27,6 +27,7 @@ interface Props {
   onMode: (m: CharMode) => void;
   onPoke: () => void;
   onFail: () => void;
+  onSay?: (text: string, hold: number) => void;
 }
 
 interface Spot {
@@ -35,11 +36,11 @@ interface Spot {
   h: number; // height in px
 }
 
-export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props) {
+export default function Stage({ hidden, onReady, onMode, onPoke, onFail, onSay }: Props) {
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
-  const cb = useRef({ onReady, onMode, onPoke, onFail });
-  cb.current = { onReady, onMode, onPoke, onFail };
+  const cb = useRef({ onReady, onMode, onPoke, onFail, onSay });
+  cb.current = { onReady, onMode, onPoke, onFail, onSay };
 
   useEffect(() => {
     let dead = false;
@@ -339,6 +340,8 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
         if (firstRound && !S.queue.length) S.queue = [...FIRST_ROUND];
         firstRound = false;
         S.act = { kind: nextKind(), at: t };
+        const line = ACT_SAY[S.act.kind];
+        if (line) cb.current.onSay?.(line, ACT_LEN[S.act.kind] * 1000 - 300);
       }
       const act: ActOut | null = S.act ? actPose(S.act.kind, t - S.act.at, t) : null;
       let ly = idle ? 0.22 * Math.sin(t * 0.55) : clamp((ptr.x - headX) / (ph * 2.2), -1, 1) * 0.95;
@@ -542,6 +545,8 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
           (window as unknown as { charAct?: (k: ActKind, from?: number) => void }).charAct = (k, from = 0) => {
             S.greeted = true;
             S.act = { kind: k, at: performance.now() / 1000 - from };
+            const line = ACT_SAY[k];
+            if (line) cb.current.onSay?.(line, 3000);
           };
           (window as unknown as { charDbg?: unknown }).charDbg = { char: c, cups, THREE };
         }

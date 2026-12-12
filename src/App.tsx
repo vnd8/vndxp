@@ -81,8 +81,9 @@ export default function App() {
   const [charStart, setCharStart] = useState(false);
   const [charReady, setCharReady] = useState(false);
   const [charMode, setCharMode] = useState<CharMode>('hero');
-  // Which line he is saying: a number counts through his lines, 'book' is his line at the booking form.
-  const [say, setSay] = useState<number | 'book' | null>(null);
+  // Which line he is saying: a number counts through his lines, 'book' is his line at the booking form,
+  // and an object is a line one of his moves says itself (like "6 7").
+  const [say, setSay] = useState<number | 'book' | { text: string } | null>(null);
   const sayNext = useRef(0);
   const sayTimer = useRef(0);
   const want3d = !isAdmin && ready && !charFailed && settings?.character3d !== false && !reduced();
@@ -98,7 +99,7 @@ export default function App() {
     return () => clearTimeout(id);
   }, [want3d]);
 
-  const speak = useCallback((hold: number, what?: 'book') => {
+  const speak = useCallback((hold: number, what?: 'book' | { text: string }) => {
     setSay(what ?? sayNext.current++);
     clearTimeout(sayTimer.current);
     sayTimer.current = window.setTimeout(() => setSay(null), hold);
@@ -113,6 +114,7 @@ export default function App() {
     sayTimer.current = window.setTimeout(() => speak(4200, book ? 'book' : undefined), 800);
   }, [charReady, charMode, speak]);
   const onPoke = useCallback(() => speak(3600), [speak]);
+  const onSay = useCallback((text: string, hold: number) => speak(hold, { text }), [speak]);
   const onFail = useCallback(() => setCharFailed(true), []);
   useEffect(() => () => clearTimeout(sayTimer.current), []);
 
@@ -126,7 +128,16 @@ export default function App() {
   if (!ready) return null;
 
   const bubbles = t(lang).bubbles;
-  const line = !charReady || say === null ? null : say === 'book' ? t(lang).bookBubble : bubbles.length ? bubbles[say % bubbles.length] : null;
+  const line =
+    !charReady || say === null
+      ? null
+      : say === 'book'
+        ? t(lang).bookBubble
+        : typeof say === 'object'
+          ? say.text
+          : bubbles.length
+            ? bubbles[say % bubbles.length]
+            : null;
 
   return (
     <>
@@ -143,7 +154,7 @@ export default function App() {
       {playing && <Player work={playing} lang={lang} onClose={() => setPlaying(null)} />}
       {want3d && charStart && (
         <Suspense fallback={null}>
-          <Stage hidden={playing !== null} onReady={onReady} onMode={setCharMode} onPoke={onPoke} onFail={onFail} />
+          <Stage hidden={playing !== null} onReady={onReady} onMode={setCharMode} onPoke={onPoke} onFail={onFail} onSay={onSay} />
         </Suspense>
       )}
     </>

@@ -1,12 +1,14 @@
-// What he does when the visitor stays with him in the hero: claps along, stretches, has a tea or a coffee.
+// What he does when the visitor stays with him in the hero: the 6 7 hands, claps along, stretches, has a tea or a coffee.
 // Each act is a function of the seconds since it began; it returns the arms and the body numbers it wants.
 import * as THREE from 'three';
 import { clamp, G, K, lerp, seg, ss, type Gesture } from './puppet';
 
-export type ActKind = 'tea' | 'stretch' | 'clap' | 'coffee';
-export const ACT_LEN: Record<ActKind, number> = { tea: 6.6, stretch: 3.8, clap: 6.6, coffee: 6.6 };
+export type ActKind = 'sixseven' | 'tea' | 'stretch' | 'clap' | 'coffee';
+export const ACT_LEN: Record<ActKind, number> = { sixseven: 4.4, tea: 6.6, stretch: 3.8, clap: 6.6, coffee: 6.6 };
 // The first round always goes in this order; later rounds are shuffled.
-export const FIRST_ROUND: ActKind[] = ['tea', 'clap', 'stretch', 'coffee'];
+export const FIRST_ROUND: ActKind[] = ['sixseven', 'tea', 'clap', 'stretch', 'coffee'];
+// What he says as an act starts, if anything.
+export const ACT_SAY: Partial<Record<ActKind, string>> = { sixseven: '6 7' };
 
 export interface ActOut {
   far?: Gesture; // the arm away from what he presents
@@ -25,6 +27,8 @@ export interface ActOut {
 const mixG = (a: Gesture, b: Gesture, t: number) => a.map((x, i) => lerp(x, b[i], t));
 const BPS = 2.1; // beats per second
 
+// "6 7": both hands out in front, palms up, weighing something, one up while the other goes down
+const SIXSEVEN = (y: number) => K(0.07, -0.05 + y, 0.24, { pron: -0.8, flex: -0.45, curl: 0.15, idx: 0.12, th: 0.15, spr: 0.12 });
 const CLAP = (x: number) => K(x, -0.02, 0.21, { pron: 0.15, flex: -0.15, curl: 0.05, spr: 0.08, th: 0.05 });
 const STRETCH = K(0.05, 0.37, -0.02, { pron: 2.5, flex: -0.35, curl: 0.08, spr: 0.25, th: 0.05 });
 // holding a cup: thumb up, fingers wrapped round it
@@ -35,6 +39,20 @@ export function actPose(kind: ActKind, el: number, t: number): ActOut {
   const dur = ACT_LEN[kind];
   const env = ss(seg(el, 0, 0.45)) * (1 - ss(seg(el, dur - 0.55, dur)));
   const o: ActOut = { crouch: 0, hipX: 0, hipRoll: 0, chestYaw: 0, lean: 0, headYaw: null, headPitch: 0, headRoll: 0, cup: null };
+
+  if (kind === 'sixseven') {
+    const w = el * 2 * Math.PI * 1.35; // about 1.35 up-and-downs a second
+    const s = Math.sin(w);
+    o.far = mixG(G.hang, SIXSEVEN(0.07 * s), env);
+    o.near = mixG(G.hang, SIXSEVEN(-0.07 * s), env);
+    o.chestYaw = env * 0.08 * s;
+    o.hipRoll = env * 0.05 * s;
+    o.crouch = env * 0.012 * (1 + Math.cos(2 * w)) * 0.5;
+    o.headYaw = 0.22 * Math.sin(w * 0.5);
+    o.headRoll = env * 0.1 * s;
+    o.headPitch = env * 0.05;
+    return o;
+  }
 
   if (kind === 'clap') {
     const u = el * BPS; // beats so far
