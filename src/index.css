@@ -390,3 +390,9 @@ html[data-char='on'] .playhead-skull {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The character's click target only works on the spot he is standing on. */
+[data-char-anchor]:not([data-char-here]) [data-char-hit] {
+  pointer-events: none;
+  visibility: hidden;
+}

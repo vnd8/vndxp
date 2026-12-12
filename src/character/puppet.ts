@@ -96,6 +96,8 @@ export interface Drive {
   armR: Gesture;
   wave: number; // 0..1 how much the waving arm rocks
   waveSide: number; // which arm waves: 1 = his left, -1 = his right
+  hipX?: number; // metres the hips shift sideways (dancing), feet stay planted
+  hipRoll?: number; // hips tilt side to side
 }
 
 const STANCE = 0.62; // share of a step cycle the foot is on the ground
@@ -129,10 +131,10 @@ export function makePuppet(ch: Character) {
 
     // hips
     const hipYaw = 0.1 * cs * wa + 0.08 * d.headYaw + 0.25 * d.chestYaw;
-    const Dh = euler(hipYaw, 0.05 * wa + 0.3 * d.lean, -0.045 * sn * wa);
+    const Dh = euler(hipYaw, 0.05 * wa + 0.3 * d.lean, -0.045 * sn * wa + (d.hipRoll ?? 0));
     const hp = b('hips')
       .clone()
-      .add(V(-0.014 * sn * wa + stand * 0.01 * Math.sin(t * 0.9), 0, 0.012 * wa));
+      .add(V(-0.014 * sn * wa + stand * 0.01 * Math.sin(t * 0.9) + (d.hipX ?? 0), 0, 0.012 * wa));
 
     // feet: each walks its own cycle, half a cycle apart
     const feet: Record<number, { a: THREE.Vector3; pitch: number; la: number; lb: number }> = {};

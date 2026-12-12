@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { loadCharacter } from './rig';
 import { clamp, G, lerp, makePuppet, ss, type Drive, type Gesture } from './puppet';
+import { ACT_LEN, actPose, FIRST_ROUND, makeCups, type ActKind, type ActOut } from './acts';
 
 const CHAR_H = 1.56; // model units from the soles to the tip of the flame
 const HEAD_AT = 0.72; // where the face is, as a share of that height
@@ -126,7 +127,20 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
       scrub: 0,
       crouchLand: -1e9,
       last: 0,
+      // what he does to pass the time on the hero: a dance, a tea, a stretch...
+      act: null as { kind: ActKind; at: number } | null,
+      nextAct: Infinity,
+      queue: [] as ActKind[],
+      here: null as HTMLElement | null, // the spot whose hit button is live
     };
+    const nextKind = (): ActKind => {
+      if (!S.queue.length) S.queue = [...FIRST_ROUND].sort(() => Math.random() - 0.5);
+      return S.queue.shift()!;
+    };
+    let firstRound = true;
+    const cups = makeCups();
+    const cupAt = new THREE.Vector3();
+    const cupTip = new THREE.Vector3();
 
     const place = (host: HTMLElement) => {
       if (S.host === host) return;
@@ -207,6 +221,21 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
       if ((before > 0 && before < 1) !== (S.mix > 0 && S.mix < 1) && (S.mix === 0 || S.mix === 1)) S.crouchLand = t;
       const hopping = S.mix > 0 && S.mix < 1;
       if (S.mix === 0 && before !== 0) S.arrive = t;
+      // Only the spot he is standing on can be clicked; the others are empty space.
+      const here = S.mix === 0 ? S.anchor : null;
+      if (here !== S.here) {
+        S.here?.removeAttribute('data-char-here');
+        here?.setAttribute('data-char-here', '');
+        S.here = here;
+      }
+      // Standing on the hero long enough, he finds something to do. Leaving or a click stops it.
+      const onHero = S.mix === 0 && S.anchor?.dataset.charAnchor === 'hero';
+      if (!onHero) {
+        S.act = null;
+        S.nextAct = Infinity;
+      } else if (S.nextAct === Infinity && S.greeted) {
+        S.nextAct = t + 7;
+      }
 
       // --- canvas placement ---
       const heroHost = S.anchor?.querySelector<HTMLElement>('[data-char-host]') ?? null;
@@ -297,11 +326,25 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
       const headX = px;
       const headY = py - ph * HEAD_AT;
       const idle = !ptr.has || now - ptr.at > 5000;
+      if (S.act && (t - S.act.at > ACT_LEN[S.act.kind] || t - S.poke < 0.7)) {
+        S.act = null;
+        S.nextAct = t + 4.5 + Math.random() * 3;
+      }
+      if (!S.act && onHero && t >= S.nextAct && !S.cheerOn && !S.dragging && t - S.poke > 1) {
+        if (firstRound && !S.queue.length) S.queue = [...FIRST_ROUND];
+        firstRound = false;
+        S.act = { kind: nextKind(), at: t };
+      }
+      const act: ActOut | null = S.act ? actPose(S.act.kind, t - S.act.at, t) : null;
       let ly = idle ? 0.22 * Math.sin(t * 0.55) : clamp((ptr.x - headX) / (ph * 2.2), -1, 1) * 0.95;
       let lp = idle ? 0.04 * Math.sin(t * 0.8) : clamp((ptr.y - headY) / (ph * 2.4), -0.7, 1) * 0.38;
       if (S.walk > 0.2) {
         ly = S.face * 0.25;
         lp = 0.03;
+      }
+      if (act && act.headYaw !== null) {
+        ly = act.headYaw;
+        lp = 0;
       }
       const kLook = 1 - Math.exp(-dt * 8);
       S.look.yaw += (ly - S.look.yaw) * kLook;
@@ -334,6 +377,9 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
           wave = 1;
         } else if (S.cheerOn) {
           arms[far] = G.thumb;
+        } else if (act) {
+          if (act.far) arms[far] = act.far;
+          if (act.near) arms[near] = act.near;
         } else if (since > 3.1 && cycle < 6) {
           arms[near] = G.present;
           if (idle && cycle > 0.6 && cycle < 4.5) S.look.yaw += (0.75 * side - S.look.yaw) * kLook * 0.9;
@@ -348,11 +394,13 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
         walk: S.walk,
         phase: S.phase,
         headYaw: clamp(S.look.yaw - S.face * e * 0.4, -1.15, 1.15),
-        headPitch: S.look.pitch,
-        headRoll: 0.06 * Math.sin(t * 0.7) * (1 - S.walk),
-        chestYaw: 0,
-        lean: 0.16 * run * S.walk,
-        crouch,
+        headPitch: S.look.pitch + (act?.headPitch ?? 0),
+        headRoll: 0.06 * Math.sin(t * 0.7) * (1 - S.walk) + (act?.headRoll ?? 0),
+        chestYaw: act?.chestYaw ?? 0,
+        lean: 0.16 * run * S.walk + (act?.lean ?? 0),
+        crouch: crouch + (act?.crouch ?? 0),
+        hipX: act?.hipX ?? 0,
+        hipRoll: act?.hipRoll ?? 0,
         air: Math.max(air, jumpAir),
         hang: S.scrub * e,
         armL: arms.L,
@@ -363,6 +411,26 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
       const out = pose(d);
       hipsOff.copy(out.hipsOff);
       char.applyPose(out.D, hipsOff);
+
+      // the cup sits in the palm of the hand that holds it, upright, tipped towards him to sip
+      const cup = act?.cup;
+      cups.root.visible = !!cup && cup.show > 0.01;
+      if (cup && cups.root.visible) {
+        const n = far;
+        char.group.updateMatrixWorld(true);
+        char.bones['hand' + n].getWorldPosition(cupAt);
+        char.bones['f1b' + n].getWorldPosition(cupTip);
+        char.group.worldToLocal(cupAt);
+        char.group.worldToLocal(cupTip);
+        cupAt.lerp(cupTip, 0.45);
+        const tall = cup.kind === 'tea' ? 0.14 : 0.125;
+        cups.tea.visible = cup.kind === 'tea';
+        cups.coffee.visible = cup.kind === 'coffee';
+        cups.root.position.set(cupAt.x, cupAt.y - tall * 0.5, cupAt.z + 0.05);
+        cups.root.rotation.set(-1.0 * cup.tip, 0, (n === 'L' ? 1 : -1) * 0.1 * cup.tip);
+        cups.root.scale.setScalar(tall * ss(cup.show));
+        cups.steamAt(t, cup.steam, cup.kind === 'tea' ? 0.95 : 0.9);
+      }
       char.flame(t, 1 + 0.7 * S.cheer + 0.9 * Math.max(air, jumpAir) + 0.5 * run + (age < 1 ? 1 - age : 0));
 
       // --- draw ---
@@ -395,6 +463,7 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
         char = c;
         pose = makePuppet(c);
         yawG.add(c.group);
+        c.group.add(cups.root);
         S.born = performance.now() / 1000;
         root.dataset.char = 'on';
         cb.current.onReady();
@@ -454,6 +523,13 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
             hit.removeEventListener('keydown', key);
           });
         });
+        // local testing only: start an act by hand
+        if (import.meta.env.DEV) {
+          (window as unknown as { charAct?: (k: ActKind, from?: number) => void }).charAct = (k, from = 0) => {
+            S.greeted = true;
+            S.act = { kind: k, at: performance.now() / 1000 - from };
+          };
+        }
         // the page can make him jump for joy (a request was sent)
         addEventListener('char:jump', jump);
         cleanups.push(() => removeEventListener('char:jump', jump));
@@ -477,6 +553,8 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
       cancelAnimationFrame(raf);
       cleanups.forEach((f) => f());
       delete root.dataset.char;
+      cups.dispose();
+      S.here?.removeAttribute('data-char-here');
       char?.dispose();
       shadow.geometry.dispose();
       (shadow.material as THREE.Material).dispose();
