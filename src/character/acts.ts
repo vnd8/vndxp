@@ -1,12 +1,12 @@
-// What he does when the visitor stays with him in the hero: dances, stretches, has a tea or a coffee.
+// What he does when the visitor stays with him in the hero: claps along, stretches, has a tea or a coffee.
 // Each act is a function of the seconds since it began; it returns the arms and the body numbers it wants.
 import * as THREE from 'three';
 import { clamp, G, K, lerp, seg, ss, type Gesture } from './puppet';
 
-export type ActKind = 'dance' | 'tea' | 'stretch' | 'clap' | 'coffee';
-export const ACT_LEN: Record<ActKind, number> = { dance: 6.6, tea: 6.6, stretch: 3.8, clap: 6.6, coffee: 6.6 };
-// The first round always opens with a dance; later rounds are shuffled.
-export const FIRST_ROUND: ActKind[] = ['dance', 'tea', 'stretch', 'clap', 'coffee'];
+export type ActKind = 'tea' | 'stretch' | 'clap' | 'coffee';
+export const ACT_LEN: Record<ActKind, number> = { tea: 6.6, stretch: 3.8, clap: 6.6, coffee: 6.6 };
+// The first round always goes in this order; later rounds are shuffled.
+export const FIRST_ROUND: ActKind[] = ['tea', 'clap', 'stretch', 'coffee'];
 
 export interface ActOut {
   far?: Gesture; // the arm away from what he presents
@@ -25,21 +25,18 @@ export interface ActOut {
 const mixG = (a: Gesture, b: Gesture, t: number) => a.map((x, i) => lerp(x, b[i], t));
 const BPS = 2.1; // beats per second
 
-const POINT_UP = K(0.12, 0.43, 0.05, { pron: 1.45, flex: -0.1, curl: 1.45, idx: 0.02, th: 1.1 });
-const FIST = (y: number) => K(0.12, y, 0.2, { pron: 1.57, curl: 1.45, idx: 1.45, th: 1.0 });
-const OVER = (x: number) => K(x, 0.31, 0.04, { pron: 1.2, flex: -0.15, curl: 0.06, spr: 0.22, th: 0.04 });
 const CLAP = (x: number) => K(x, -0.02, 0.21, { pron: 0.15, flex: -0.15, curl: 0.05, spr: 0.08, th: 0.05 });
 const STRETCH = K(0.05, 0.37, -0.02, { pron: 2.5, flex: -0.35, curl: 0.08, spr: 0.25, th: 0.05 });
 // holding a cup: thumb up, fingers wrapped round it
 const HOLD = K(0.1, -0.12, 0.2, { pron: 1.57, flex: 0.05, curl: 1.15, idx: 1.1, th: 0.85 });
-const MOUTH = K(-0.08, 0.26, 0.29, { pron: 1.57, flex: 0.3, curl: 1.15, idx: 1.1, th: 0.85 });
+const MOUTH = K(-0.035, 0.115, 0.185, { pron: 1.57, flex: 0.3, curl: 1.15, idx: 1.1, th: 0.85 });
 
 export function actPose(kind: ActKind, el: number, t: number): ActOut {
   const dur = ACT_LEN[kind];
   const env = ss(seg(el, 0, 0.45)) * (1 - ss(seg(el, dur - 0.55, dur)));
   const o: ActOut = { crouch: 0, hipX: 0, hipRoll: 0, chestYaw: 0, lean: 0, headYaw: null, headPitch: 0, headRoll: 0, cup: null };
 
-  if (kind === 'dance' || kind === 'clap') {
+  if (kind === 'clap') {
     const u = el * BPS; // beats so far
     const dip = 0.5 - 0.5 * Math.cos(2 * Math.PI * u); // down on every beat
     const side = Math.sin(Math.PI * u); // one side per beat
@@ -50,31 +47,9 @@ export function actPose(kind: ActKind, el: number, t: number): ActOut {
     o.headRoll = env * 0.12 * Math.sin(Math.PI * u + 0.9);
     o.headPitch = env * 0.07 * dip;
     o.headYaw = 0.12 * Math.sin(Math.PI * u * 0.5);
-    if (kind === 'dance') {
-      const move = Math.floor(u / 4) % 3;
-      if (move === 0) {
-        // disco: point up, swap hands every two beats
-        const up = Math.floor(u / 2) % 2 === 0;
-        o.far = up ? POINT_UP : G.hip;
-        o.near = up ? G.hip : POINT_UP;
-      } else if (move === 1) {
-        // pump both fists, one after the other
-        o.far = FIST(-0.06 + 0.34 * Math.max(0, Math.sin(Math.PI * u)));
-        o.near = FIST(-0.06 + 0.34 * Math.max(0, -Math.sin(Math.PI * u)));
-      } else {
-        // both arms up, swaying
-        o.far = OVER(0.13 + 0.07 * side);
-        o.near = OVER(0.13 - 0.07 * side);
-      }
-    } else {
-      // clap on every beat, shoulders bouncing
-      const c = Math.pow(Math.abs(Math.cos(Math.PI * u)), 3);
-      o.far = o.near = CLAP(lerp(0.13, -0.035, c));
-    }
-    if (env < 1) {
-      o.far = mixG(G.hang, o.far!, env);
-      o.near = mixG(G.hang, o.near!, env);
-    }
+    // clap on every beat, shoulders bouncing
+    const c = Math.pow(Math.abs(Math.cos(Math.PI * u)), 3);
+    o.far = o.near = mixG(G.hang, CLAP(lerp(0.13, -0.035, c)), env);
     return o;
   }
 
@@ -189,8 +164,12 @@ export function makeCups() {
     steam.add(m);
   }
 
+  // The root is the cup's middle, so it tips around its centre; the cups stand half a unit below it.
   const root = new THREE.Group();
-  root.add(tea, coffee, steam);
+  const inner = new THREE.Group();
+  inner.position.y = -0.5;
+  inner.add(tea, coffee, steam);
+  root.add(inner);
   root.visible = false;
 
   return {

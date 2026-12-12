@@ -141,6 +141,11 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
     const cups = makeCups();
     const cupAt = new THREE.Vector3();
     const cupTip = new THREE.Vector3();
+    const cupBase = new THREE.Vector3();
+    const cupHead = new THREE.Vector3();
+    const qTip = new THREE.Quaternion();
+    const qYaw = new THREE.Quaternion();
+    const Yup = new THREE.Vector3(0, 1, 0);
 
     const place = (host: HTMLElement) => {
       if (S.host === host) return;
@@ -380,11 +385,9 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
         } else if (act) {
           if (act.far) arms[far] = act.far;
           if (act.near) arms[near] = act.near;
-        } else if (since > 3.1 && cycle < 6) {
-          arms[near] = G.present;
-          if (idle && cycle > 0.6 && cycle < 4.5) S.look.yaw += (0.75 * side - S.look.yaw) * kLook * 0.9;
-        } else if (since > 3.1 && cycle > 7 && cycle < 10.4) {
-          arms[far] = G.hip;
+        } else if (since > 3.1 && cycle < 4.5) {
+          arms[near] = G.point;
+          if (idle && cycle > 0.4 && cycle < 4) S.look.yaw += (0.75 * side - S.look.yaw) * kLook * 0.9;
         }
       }
 
@@ -412,22 +415,33 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
       hipsOff.copy(out.hipsOff);
       char.applyPose(out.D, hipsOff);
 
-      // the cup sits in the palm of the hand that holds it, upright, tipped towards him to sip
+      // The cup sits against the palm, inside the curled fingers, upright; to sip, its rim tips to his teeth.
       const cup = act?.cup;
       cups.root.visible = !!cup && cup.show > 0.01;
       if (cup && cups.root.visible) {
         const n = far;
+        const toLocal = (bone: string, v: THREE.Vector3) => char!.group.worldToLocal(char!.bones[bone].getWorldPosition(v));
         char.group.updateMatrixWorld(true);
-        char.bones['hand' + n].getWorldPosition(cupAt);
-        char.bones['f1b' + n].getWorldPosition(cupTip);
-        char.group.worldToLocal(cupAt);
-        char.group.worldToLocal(cupTip);
-        cupAt.lerp(cupTip, 0.45);
-        const tall = cup.kind === 'tea' ? 0.14 : 0.125;
+        toLocal('hand' + n, cupBase);
+        toLocal('f1a' + n, cupAt);
+        toLocal('f1b' + n, cupTip);
+        toLocal('head', cupHead);
+        // The cup is held from the side: it sits just inside the hand, towards his middle, so the hand stays
+        // on its outer side and never covers it, and at his mouth the cup is in front of his teeth.
+        const palm = new THREE.Vector3(n === 'L' ? -1 : 1, 0, 0);
+        const tall = cup.kind === 'tea' ? 0.13 : 0.12;
+        const knuckle = cupBase.clone().lerp(cupAt, 0.6);
+        cups.root.position.copy(knuckle).addScaledVector(palm, tall * 0.45);
+        cups.root.position.z += 0.01;
         cups.tea.visible = cup.kind === 'tea';
         cups.coffee.visible = cup.kind === 'coffee';
-        cups.root.position.set(cupAt.x, cupAt.y - tall * 0.5, cupAt.z + 0.05);
-        cups.root.rotation.set(-1.0 * cup.tip, 0, (n === 'L' ? 1 : -1) * 0.1 * cup.tip);
+        // the mug's handle points at the hand that holds it
+        qYaw.setFromAxisAngle(Yup, Math.atan2(palm.z, -palm.x));
+        const toFace = cupHead.sub(cups.root.position);
+        toFace.y = 0;
+        const axis = Yup.clone().cross(toFace.normalize());
+        qTip.setFromAxisAngle(axis.lengthSq() > 1e-6 ? axis.normalize() : new THREE.Vector3(1, 0, 0), 1.05 * cup.tip);
+        cups.root.quaternion.copy(qTip).multiply(qYaw);
         cups.root.scale.setScalar(tall * ss(cup.show));
         cups.steamAt(t, cup.steam, cup.kind === 'tea' ? 0.95 : 0.9);
       }
@@ -529,6 +543,7 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail }: Props
             S.greeted = true;
             S.act = { kind: k, at: performance.now() / 1000 - from };
           };
+          (window as unknown as { charDbg?: unknown }).charDbg = { char: c, cups, THREE };
         }
         // the page can make him jump for joy (a request was sent)
         addEventListener('char:jump', jump);

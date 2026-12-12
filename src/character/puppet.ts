@@ -69,13 +69,12 @@ export const K = (x: number, y: number, z: number, o: Hand = {}): Gesture => [
 export const G = {
   hang: K(0.07, -0.3, 0.03, { pron: 1.35, free: 1, curl: 0.55, idx: 0.4, th: 0.35 }),
   run: K(0.1, -0.17, 0.1, { pron: 1.5, free: 1.7, curl: 1.2, idx: 1.2, th: 0.8 }),
-  // open hand out to the side, palm up: "here is the work"
-  present: K(0.3, -0.02, 0.07, { pron: 0.25, flex: -0.28, curl: 0.08, spr: 0.14, th: 0.08 }),
+  // the index finger points at what he presents, the other fingers closed
+  point: K(0.33, 0.04, 0.12, { pron: 1.57, flex: -0.12, curl: 1.45, idx: 0.0, th: 1.05 }),
   // hand up beside the head, palm to the visitor
   wave: K(0.2, 0.17, 0.1, { pron: 1.35, flex: -0.1, curl: 0.04, spr: 0.2, th: 0.02 }),
   thumb: K(0.15, -0.05, 0.27, { pron: 1.57, flex: 0.05, curl: 1.5, idx: 1.5, th: -0.15 }),
   up: K(0.2, 0.3, 0.04, { pron: 1.3, flex: -0.15, curl: 0.08, spr: 0.2, th: 0.05 }),
-  hip: K(0.13, -0.2, 0.0, { pron: 2.6, flex: 0.5, curl: 0.5, idx: 0.4, th: 0.3 }),
   grab: K(0.03, 0.36, 0.02, { pron: 1.5, flex: 0, curl: 1.45, idx: 1.45, th: 1.0 }),
 };
 
