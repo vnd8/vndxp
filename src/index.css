@@ -22,7 +22,7 @@
   --bar: 64px; /* the top bar of the hero */
   /* The hero is one stage: a giant word on top, the character in front of its lower edge. */
   --stage: calc(100svh - var(--dock) - var(--bar));
-  --char-h: clamp(210px, 36svh, 320px);
+  --char-h: clamp(230px, 42svh, 360px);
 }
 @media (min-width: 640px) {
   :root {
@@ -32,7 +32,7 @@
 }
 @media (min-width: 1024px) {
   :root {
-    --char-h: clamp(300px, calc(var(--stage) * 0.64), 600px);
+    --char-h: clamp(340px, calc(var(--stage) * 0.9), 760px);
   }
 }
 
@@ -254,48 +254,291 @@ html[lang='ar'] .display:not([dir='ltr']) {
   background-size: 16px 16px;
 }
 
-/* Ruler ticks, like the top of an editing timeline. */
+/* ---------- the dock: the page as an editing timeline ---------- */
+
+/* Ruler: a long tick every 60px, short ones between, like the top of a sequence. */
 .ruler {
   background-image:
-    repeating-linear-gradient(90deg, var(--color-ash) 0 1px, transparent 1px 60px),
-    repeating-linear-gradient(90deg, var(--color-hood) 0 1px, transparent 1px 12px);
-  background-size: auto 100%, auto 50%;
+    repeating-linear-gradient(90deg, rgba(170, 162, 196, 0.75) 0 1px, transparent 1px 60px),
+    repeating-linear-gradient(90deg, rgba(170, 162, 196, 0.3) 0 1px, transparent 1px 12px);
+  background-size: auto 100%, auto 45%;
   background-repeat: repeat-x;
   background-position: left bottom;
+  border-bottom: 1px solid var(--color-line);
+}
+/* A clip on the track. --c is its colour, --p how much of it has played (0..1, set by script). */
+.clip {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-basis: 0;
+  align-items: flex-start;
+  gap: 7px;
+  overflow: hidden;
+  padding: 5px 4px 0;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--color-ink));
+  border-top: 3px solid var(--c);
+  background: color-mix(in srgb, var(--c) 16%, var(--color-ink));
+  color: rgba(247, 239, 225, 0.72);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  transition: color 0.15s, filter 0.15s;
+}
+.clip:hover {
+  color: var(--color-bone);
+  filter: brightness(1.2);
+}
+/* the part that has already played is lit */
+.clip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+  background: color-mix(in srgb, var(--c) 46%, var(--color-ink));
+}
+/* its sound: a strip of waveform along the bottom */
+.clip::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 9px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='9'%3E%3Cg fill='%23f7efe1'%3E%3Crect x='1' y='5' width='2' height='4'/%3E%3Crect x='5' y='2' width='2' height='7'/%3E%3Crect x='9' y='4' width='2' height='5'/%3E%3Crect x='13' y='0' width='2' height='9'/%3E%3Crect x='17' y='3' width='2' height='6'/%3E%3Crect x='21' y='6' width='2' height='3'/%3E%3Crect x='25' y='4' width='2' height='5'/%3E%3Crect x='29' y='1' width='2' height='8'/%3E%3Crect x='33' y='5' width='2' height='4'/%3E%3Crect x='37' y='3' width='2' height='6'/%3E%3Crect x='41' y='7' width='2' height='2'/%3E%3Crect x='45' y='2' width='2' height='7'/%3E%3Crect x='49' y='4' width='2' height='5'/%3E%3Crect x='53' y='0' width='2' height='9'/%3E%3Crect x='57' y='5' width='2' height='4'/%3E%3Crect x='61' y='3' width='2' height='6'/%3E%3Crect x='65' y='6' width='2' height='3'/%3E%3Crect x='69' y='4' width='2' height='5'/%3E%3C/g%3E%3C/svg%3E") left bottom / 72px 9px repeat-x;
+  opacity: 0.22;
+}
+.clip > * {
+  position: relative;
+  z-index: 1;
+}
+.clip[aria-current='true'] {
+  color: var(--color-bone);
+  box-shadow: 0 0 0 1px var(--c);
+}
+.clip[aria-current='true']::after {
+  opacity: 0.5;
+}
+.clip-n {
+  display: none;
+  color: var(--c);
+  font-variant-numeric: tabular-nums;
+  filter: brightness(1.35);
+}
+@media (min-width: 640px) {
+  .clip {
+    padding: 6px 10px 0;
+    font-size: 13px;
+  }
+  .clip-n {
+    display: inline;
+  }
+}
+/* the playhead: a gold marker on the ruler and a line down through the clips */
+.playhead-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--color-flame);
+  box-shadow: 0 0 8px rgba(251, 195, 68, 0.6);
+}
+.playhead-cap {
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 14px;
+  height: 11px;
+  background: var(--color-flame);
+  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+}
+/* the sequence timecode, in its own little readout */
+.tc-box {
+  align-self: center;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border: 1.5px solid var(--color-line);
+  border-radius: 9px;
+  background: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-flame);
 }
 
 /* ---------- the hero ---------- */
 
-/* The name, as wide as the page allows. The character stands in front of its lower edge. */
-.word-box {
+/* The frame: one shot from an editor's viewer. It starts a little down the stage so his flame can break out of its top. */
+.frame {
+  position: relative;
+  flex: 1;
   display: flex;
-  pointer-events: none; /* decoration only: never in the way of a button */
-  justify-content: center;
-  max-height: calc(var(--stage) * 0.46);
-  overflow: visible;
-  translate: var(--px, 0) var(--py, 0);
-  transition: translate 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  margin-top: calc(var(--char-h) * 0.09);
+  border: 2px solid var(--color-line);
+  border-radius: 28px;
+  background: linear-gradient(160deg, #2a2046, var(--color-coal) 55%, #1b1430);
+  box-shadow: 8px 8px 0 var(--color-wine);
 }
-.word {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 100px; /* fitted to the box by script */
-  line-height: 0.82;
-  white-space: nowrap;
-  color: var(--color-blood);
-  text-shadow: 0.03em 0.035em 0 var(--color-wine);
-  user-select: none;
+.frame-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 26px;
+  pointer-events: none;
 }
-.word[lang='ar'] {
-  line-height: 1.12;
+/* dark angled slabs behind him, like a character-select screen */
+.shard {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  width: calc(var(--char-h) * 0.95);
 }
-/* He stands with his flame and brow over the word. */
+.shard-a {
+  translate: -58% 0;
+  background: #120d1f;
+  clip-path: polygon(24% 0, 66% 0, 86% 22%, 100% 100%, 4% 100%, 12% 46%);
+}
+.shard-b {
+  translate: -34% 0;
+  background: var(--color-hood);
+  opacity: 0.55;
+  clip-path: polygon(58% 8%, 80% 0, 100% 62%, 92% 100%, 40% 100%);
+}
+/* the one loud shape: a disc in the flame's own colours, rising behind him */
+.disc {
+  position: absolute;
+  left: 50%;
+  /* phones: the frame is taller than him, so the disc hangs from the top and ends at his feet, above the text */
+  top: calc(var(--char-h) * 0.13);
+  width: calc(var(--char-h) * 0.78);
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, var(--color-flame), var(--color-ember) 58%, var(--color-blood));
+  box-shadow: 0 0 0 10px rgba(251, 195, 68, 0.12);
+}
+/* safe-frame corner marks */
+.tick {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 0 solid var(--color-ash);
+  opacity: 0.7;
+}
+.tick-tl { top: 16px; left: 16px; border-top-width: 2px; border-left-width: 2px; }
+.tick-tr { top: 16px; right: 16px; border-top-width: 2px; border-right-width: 2px; }
+.tick-bl { bottom: 16px; left: 16px; border-bottom-width: 2px; border-left-width: 2px; }
+.tick-br { bottom: 16px; right: 16px; border-bottom-width: 2px; border-right-width: 2px; }
+
+.frame-grid {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-items: end;
+  gap: 20px;
+  padding: 0 20px 64px;
+}
+.frame-copy {
+  position: relative;
+  z-index: 10;
+  text-align: center;
+}
+.frame-side {
+  position: relative;
+  z-index: 10;
+  display: grid;
+  gap: 14px;
+}
+/* He is taller than the frame's inside, so his flame crosses its top edge. */
 .char-col {
   position: relative;
   width: calc(var(--char-h) * 0.62);
   height: var(--char-h);
-  margin-top: calc(var(--char-h) * -0.26);
+  margin-top: calc(var(--char-h) * -0.09 - 2px);
   margin-inline: auto;
+}
+.file-card {
+  border: 2px solid var(--color-line);
+  border-radius: 18px;
+  background: rgba(23, 18, 38, 0.82);
+  padding: 14px 16px;
+  backdrop-filter: blur(6px);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ash);
+  font-variant-numeric: tabular-nums;
+}
+.swatches li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.swatches span {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid var(--color-ink);
+  outline: 1.5px solid var(--color-line);
+}
+.frame-count {
+  position: absolute;
+  bottom: 22px;
+  inset-inline-start: 48px;
+  z-index: 10;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--color-ash);
+}
+.frame-next {
+  position: absolute;
+  bottom: 16px;
+  inset-inline-end: 44px;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  border: 2px solid var(--color-ink);
+  background: var(--color-flame);
+  color: var(--color-ink);
+  transition: translate 0.15s, box-shadow 0.15s;
+}
+.frame-next:hover {
+  translate: -2px -2px;
+  box-shadow: 4px 4px 0 var(--color-blood);
+}
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-ember);
+  animation: rec 1.2s steps(2, jump-none) infinite;
+}
+@keyframes rec {
+  to { opacity: 0.25; }
+}
+@media (min-width: 1024px) {
+  .frame-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 28px;
+    padding: 0 48px 76px;
+  }
+  .disc { top: auto; bottom: calc(var(--char-h) * -0.2); width: calc(var(--char-h) * 0.92); }
+  .char-col { grid-column: 2; grid-row: 1; margin-bottom: -40px; }
+  .frame-copy { grid-column: 1; grid-row: 1; text-align: start; }
+  .frame-side { grid-column: 3; grid-row: 1; justify-self: end; width: min(100%, 290px); }
+  .swatches { display: grid; justify-content: end; gap: 7px; }
+  .swatches li { flex-direction: row-reverse; }
+  .swatches span { width: 34px; height: 16px; }
 }
 
 /* ---------- the 3D character ---------- */
@@ -368,17 +611,6 @@ html[data-char='on'] .playhead-skull {
     transform: translateY(0.5em);
   }
 }
-/* The word rises out of the floor first, then everything else cuts in around it. */
-.word-in {
-  animation: word-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@keyframes word-in {
-  from {
-    opacity: 0;
-    transform: translateY(18%) scale(0.96);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

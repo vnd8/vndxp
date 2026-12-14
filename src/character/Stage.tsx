@@ -379,7 +379,6 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail, onSay }
           S.greeted = true;
           S.arrive = t;
         }
-        const cycle = (since - 3.1) % 11;
         if (greeting) {
           arms[far] = G.wave;
           wave = 1;
@@ -388,9 +387,6 @@ export default function Stage({ hidden, onReady, onMode, onPoke, onFail, onSay }
         } else if (act) {
           if (act.far) arms[far] = act.far;
           if (act.near) arms[near] = act.near;
-        } else if (since > 3.1 && cycle < 4.5) {
-          arms[near] = G.point;
-          if (idle && cycle > 0.4 && cycle < 4) S.look.yaw += (0.75 * side - S.look.yaw) * kLook * 0.9;
         }
       }
 

@@ -77,55 +77,6 @@ export function SectionHead({ title, lede, children }: { title: ReactNode; lede?
   );
 }
 
-// A word set as large as its box allows: as wide as the box, unless that would make it taller than the box may be.
-export function FitWord({ text, lang, className = '' }: { text: string; lang: string; className?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const word = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const b = box.current;
-    const w = word.current;
-    if (!b || !w) return;
-    const fit = () => {
-      w.style.fontSize = '100px';
-      const r = w.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const maxH = parseFloat(getComputedStyle(b).maxHeight) || Infinity;
-      w.style.fontSize = `${Math.floor(Math.min(b.clientWidth / r.width, maxH / r.height) * 100)}px`;
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(b);
-    // The display face arrives after the first paint and is a different width from the fallback.
-    document.fonts?.ready.then(fit).catch(() => {});
-    document.fonts?.addEventListener?.('loadingdone', fit);
-    return () => {
-      ro.disconnect();
-      document.fonts?.removeEventListener?.('loadingdone', fit);
-    };
-  }, [text, lang]);
-
-  // The word sits a little behind the character: it drifts against the pointer, so the two read as two depths.
-  useEffect(() => {
-    const b = box.current;
-    if (!b || reduced() || !matchMedia('(pointer: fine)').matches) return;
-    const move = (e: PointerEvent) => {
-      b.style.setProperty('--px', ((e.clientX / innerWidth - 0.5) * -22).toFixed(1) + 'px');
-      b.style.setProperty('--py', ((e.clientY / innerHeight - 0.5) * -12).toFixed(1) + 'px');
-    };
-    addEventListener('pointermove', move, { passive: true });
-    return () => removeEventListener('pointermove', move);
-  }, []);
-
-  return (
-    <div ref={box} className={`word-box ${className}`} aria-hidden>
-      <span ref={word} className="word word-in" lang={/[؀-ۿ]/.test(text) ? 'ar' : 'en'} dir="auto">
-        {text}
-      </span>
-    </div>
-  );
-}
-
 // What the character says. It hangs beside his head, on the side away from the flame.
 export function Bubble({ say }: { say: string | null }) {
   if (!say) return null;

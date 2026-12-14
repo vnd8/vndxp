@@ -6,12 +6,12 @@ import { WhatsAppIcon } from './BrandIcons';
 // The page as an editing timeline: each section is a clip, scrolling moves the playhead,
 // and pressing a clip jumps to it. Timelines read left to right in every language.
 const CLIPS = [
-  { id: 'top', key: 'intro', grow: 1, on: 'bg-hood text-bone', off: 'bg-hood/30' },
-  { id: 'work', key: 'work', grow: 1.4, on: 'bg-flame text-wine', off: 'bg-flame/25' },
-  { id: 'credits', key: 'credits', grow: 1.1, on: 'bg-blood text-bone', off: 'bg-blood/35' },
-  { id: 'process', key: 'process', grow: 1.1, on: 'bg-hood text-bone', off: 'bg-hood/30' },
-  { id: 'contact', key: 'contact', grow: 1.1, on: 'bg-flame text-wine', off: 'bg-flame/25' },
-  { id: 'paint', key: 'paint', grow: 0.9, on: 'bg-blood text-bone', off: 'bg-blood/35' },
+  { id: 'top', key: 'intro', grow: 1, c: '#7a67b8' },
+  { id: 'work', key: 'work', grow: 1.4, c: '#fbc344' },
+  { id: 'credits', key: 'credits', grow: 1.1, c: '#e5433a' },
+  { id: 'process', key: 'process', grow: 1.1, c: '#7a67b8' },
+  { id: 'contact', key: 'contact', grow: 1.1, c: '#fbc344' },
+  { id: 'paint', key: 'paint', grow: 0.9, c: '#e5433a' },
 ] as const;
 
 // Where on the screen the playhead "reads" the page. A jump lands a section's top near the
@@ -57,6 +57,8 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
         within = 1;
       }
       const b = buttons[index];
+      // what has played is lit: every clip before the playhead in full, the one under it up to the line
+      buttons.forEach((el, i) => el.style.setProperty('--p', i < index ? '1' : i === index ? within.toFixed(3) : '0'));
       if (head.current) head.current.style.transform = `translateX(${b.offsetLeft + b.offsetWidth * within}px)`;
       if (tc.current) tc.current.textContent = timecode(progress);
       setActive(index);
@@ -159,13 +161,16 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
       aria-label={lang === 'ar' ? 'أقسام الصفحة' : 'Page sections'}
       className="fixed inset-x-0 bottom-0 z-40 flex h-(--dock) items-stretch gap-2 border-t-2 border-line bg-coal/95 px-2 backdrop-blur-md sm:gap-4 sm:px-5"
     >
-      <span ref={tc} aria-hidden className="tc hidden items-center text-sm font-medium text-flame sm:flex">
-        00:00:00:00
+      <span aria-hidden className="tc tc-box hidden sm:flex">
+        <svg viewBox="0 0 10 12" width="9" height="11" fill="currentColor">
+          <path d="M0 0l10 6-10 6z" />
+        </svg>
+        <span ref={tc}>00:00:00:00</span>
       </span>
 
       <div ref={track} className={`relative flex min-w-0 flex-1 touch-none flex-col select-none ${scrubbing ? 'cursor-grabbing [&_a]:cursor-grabbing' : ''}`}>
-        <div className="ruler h-2.5 shrink-0 opacity-70" aria-hidden />
-        <div className="flex flex-1 items-stretch gap-0.5 py-1.5 sm:gap-1">
+        <div className="ruler h-3 shrink-0" aria-hidden />
+        <div className="flex flex-1 items-stretch gap-[3px] pt-1.5 pb-2">
           {clips.map((c, i) => (
             <a
               key={c.id}
@@ -173,11 +178,10 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
               data-clip={c.id}
               draggable={false}
               aria-current={i === active ? 'true' : undefined}
-              style={{ flexGrow: c.grow }}
-              className={`flex min-w-0 basis-0 items-center rounded-md px-1 text-[10px] font-medium transition-colors sm:px-3 sm:text-sm ${
-                i === active ? c.on : `${c.off} text-bone/75 hover:text-bone`
-              }`}
+              style={{ flexGrow: c.grow, ['--c' as string]: c.c }}
+              className="clip"
             >
+              <span className="clip-n">{String(i + 1).padStart(2, '0')}</span>
               <span className="truncate" dir="auto">
                 {s.nav[c.key]}
               </span>
@@ -186,7 +190,8 @@ export function Dock({ lang, hasCredits }: { lang: Lang; hasCredits: boolean }) 
         </div>
         {/* playhead: the skull rides the line */}
         <div ref={head} aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-10 w-0 will-change-transform">
-          <span className="absolute inset-y-0 -left-px w-0.5 bg-bone" />
+          <span className="playhead-line" />
+          <span className="playhead-cap" />
           <img src="/skull-logo.png" alt="" data-playhead
             draggable={false}
             className={`playhead-skull pointer-events-auto absolute -top-7 left-0 w-10 max-w-none -translate-x-1/2 drop-shadow-[0_3px_0_rgba(0,0,0,0.45)] transition-transform ${

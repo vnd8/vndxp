@@ -560,7 +560,7 @@ function SettingsAdmin({ onAuthError }: { onAuthError: () => void }) {
             checked={form.character3d}
             onChange={(e) => setForm({ ...form, character3d: e.target.checked })}
           />
-          <span>شغّل الشخصية بالموقع (توقف قدام الكلمة الضخمة، تمشي على شريط التايم لاين، وتطلع فوق نموذج الطلب)</span>
+          <span>شغّل الشخصية بالموقع (توقف في الواجهة، تمشي على شريط التايم لاين، وتطلع فوق نموذج الطلب)</span>
         </label>
         <p className="mt-2 text-sm text-ash">لو طفيتها يرجع الموقع لشعار الجمجمة العادي.</p>
       </section>
@@ -571,9 +571,6 @@ function SettingsAdmin({ onAuthError }: { onAuthError: () => void }) {
             نصوص الواجهة: {name}
           </h2>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="الكلمة الضخمة ورا الشخصية (اسمك مثلاً)" wide>
-              <input className="field" value={form[l].word} onChange={(e) => setLang(l, { word: e.target.value })} maxLength={16} dir="auto" />
-            </Field>
             <Field label="السطر الصغير فوق العنوان" wide>
               <input className="field" value={form[l].who} onChange={(e) => setLang(l, { who: e.target.value })} maxLength={120} />
             </Field>
